@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Moonbook – the moon, any day</title>
+<meta name="claude:search" content="Moonbook is an interactive moon phase almanac. Drag a slider or tap a day to see the moon's real phase, how much of it is lit, its age in days, and when the next full and new moons arrive. Dark night-sky look with twinkling stars and a strip of tiny moons. Also called a lunar calendar or moon phase calculator.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌘</text></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,wght@0,500;0,700;1,500&family=DM+Sans:wght@400;500&display=swap">
+<style>
+:root{--bg:#0b0f22;--ink:#f1ead8;--mute:#9aa0bd;--brass:#d9b36c;--moon:#f6efdb;--shade:#1b2244;--line:#283058;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--bg:#e8ebf5;--ink:#0b0f22;--mute:#555c7c;--brass:#8a5f12;--shade:#222b55;--line:#b9bfd8}}
+:root[data-theme="light"]{--bg:#e8ebf5;--ink:#0b0f22;--mute:#555c7c;--brass:#8a5f12;--shade:#222b55;--line:#b9bfd8}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 "DM Sans",system-ui,sans-serif;min-height:100vh}
+#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+main{position:relative;z-index:1;max-width:760px;margin:0 auto;padding:22px 22px 60px;text-align:center}
+.brand{font:italic 500 1.2rem "Bodoni Moda",Georgia,serif;color:var(--brass);margin:0}
+.moon{width:min(78vw,340px);height:auto;margin:26px auto 10px;display:block;filter:drop-shadow(0 0 40px rgba(246,239,219,.22))}
+h1{font:700 clamp(2.6rem,11vw,5rem)/1 "Bodoni Moda",Georgia,serif;margin:12px 0 6px;letter-spacing:-.01em}
+.date{color:var(--mute);margin:0 0 4px}
+.cold{font:italic 500 1.2rem "Bodoni Moda",Georgia,serif;color:var(--brass);min-height:1.6em;margin:0}
+.line{max-width:44ch;margin:14px auto 26px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;border-block:1px solid var(--line);padding:18px 0;margin-bottom:26px}
+.stats b{display:block;font:700 1.9rem "Bodoni Moda",Georgia,serif}
+.stats span{color:var(--mute);font-size:.9rem}
+.ctl{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.ctl input{flex:1;accent-color:var(--brass);min-width:0}
+button{font:inherit;color:var(--ink);background:none;border:1px solid var(--line);border-radius:999px;padding:8px 16px;cursor:pointer}
+button:hover{border-color:var(--brass)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--brass);outline-offset:3px}
+.next{display:grid;gap:6px;color:var(--mute);margin:22px 0 28px}
+.next b{color:var(--ink);font-weight:500}
+.strip{display:flex;gap:6px;overflow-x:auto;padding:8px 2px 14px;scrollbar-width:thin}
+.strip button{flex:0 0 auto;display:grid;justify-items:center;gap:4px;border:1px solid transparent;border-radius:14px;padding:8px 6px;min-width:52px;font-size:.8rem;color:var(--mute)}
+.strip button[aria-current="true"]{border-color:var(--brass);color:var(--ink)}
+.strip svg{width:30px;height:30px}
+footer{color:var(--mute);font-size:.85rem;margin-top:30px}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<main>
+<p class="brand">Moonbook</p>
+<svg class="moon" id="moon" viewBox="0 0 200 200" role="img" aria-label="The moon"></svg>
+<h1 id="name">Moon</h1>
+<p class="date" id="date"></p>
+<p class="cold" id="cold"></p>
+<p class="line" id="line"></p>
+<div class="stats">
+<div><b id="ill">0%</b><span>lit</span></div>
+<div><b id="age">0</b><span>days old</span></div>
+<div><b id="vis">–</b><span>visible</span></div>
+</div>
+<div class="ctl">
+<button id="prev" aria-label="Previous day">‹</button>
+<input id="slide" type="range" min="-90" max="90" value="0" aria-label="Day, from three months ago to three months ahead">
+<button id="next" aria-label="Next day">›</button>
+</div>
+<button id="today">Back to today</button>
+<div class="next"><span>Next full moon: <b id="nf"></b></span><span>Next new moon: <b id="nn"></b></span></div>
+<div class="strip" id="strip" role="group" aria-label="Moons around this date"></div>
+<footer>Phases are calculated from the average 29.53-day cycle, so they can be off by about a day. Wherever you are, the same phase shows, though in the Southern Hemisphere it looks flipped.</footer>
+</main>
+<script>
+const SYN=29.530588853, DAY=864e5;
+const $=id=>document.getElementById(id);
+const names=[[.03,"New moon","Dark sky night. The moon is there, but it’s between us and the sun."],[.22,"Waxing crescent","A thin silver curve is growing. Look low in the west just after sunset."],[.28,"First quarter","Half a moon, lit on the right. It sets around midnight."],[.47,"Waxing gibbous","Nearly full and still swelling. Good light for evening walks."],[.53,"Full moon","The whole face is lit. It rises as the sun sets and stays all night."],[.72,"Waning gibbous","Slowly shrinking. It rises later each night, after dark."],[.78,"Last quarter","Half a moon, lit on the left. You’ll find it in the morning sky."],[.97,"Waning crescent","A last sliver before dawn. The cycle is almost ready to restart."],[2,"New moon","Dark sky night. The moon is there, but it’s between us and the sun."]];
+const cold=["Wolf Moon","Snow Moon","Worm Moon","Pink Moon","Flower Moon","Strawberry Moon","Buck Moon","Sturgeon Moon","Harvest Moon","Hunter’s Moon","Beaver Moon","Cold Moon"];
+const today=new Date(); today.setHours(12,0,0,0);
+const at=o=>{const d=new Date(today);d.setDate(d.getDate()+o);return d};
+function info(d){const jd=d/DAY+2440587.5;const age=(((jd-2451550.1)%SYN)+SYN)%SYN;const f=age/SYN;const k=Math.cos(2*Math.PI*f);return{age,f,k,ill:(1-k)/2}}
+function path(f,k){const rx=Math.abs(k)*100,w=f<.5;const s1=w?1:0,s2=w?(k>0?0:1):(k>0?1:0);return`M100 0A100 100 0 0 ${s1} 100 200A${rx.toFixed(2)} 100 0 0 ${s2} 100 0Z`}
+function bigMoon(f,k){const p=path(f,k);$("moon").innerHTML=`<defs><radialGradient id="g" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#fffaf0"/><stop offset="1" stop-color="#d9d0b6"/></radialGradient><clipPath id="c"><path d="${p}"/></clipPath></defs><circle cx="100" cy="100" r="100" style="fill:var(--shade)"/><path d="${p}" fill="url(#g)"/><g clip-path="url(#c)" fill="#8d8670" opacity=".28"><circle cx="70" cy="62" r="17"/><circle cx="124" cy="88" r="24"/><circle cx="92" cy="140" r="14"/><circle cx="145" cy="150" r="10"/><circle cx="55" cy="108" r="9"/><circle cx="118" cy="38" r="8"/></g>`}
+function mini(f,k){return`<svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="100" style="fill:var(--shade)"/><path d="${path(f,k)}" fill="#f6efdb"/></svg>`}
+const fmt=(d,o)=>d.toLocaleDateString(undefined,o);
+function nextAt(target,d){const i=info(d);const n=(((target*SYN-i.age)%SYN)+SYN)%SYN;const r=new Date(d);r.setDate(r.getDate()+Math.round(n));return fmt(r,{weekday:"short",month:"short",day:"numeric"})}
+let off=0;
+function render(){
+const d=at(off),i=info(d);
+const row=names.find(n=>i.f<n[0]);
+bigMoon(i.f,i.k);
+$("moon").setAttribute("aria-label",`${row[1]}, ${Math.round(i.ill*100)} percent lit`);
+$("name").textContent=row[1];
+$("date").textContent=fmt(d,{weekday:"long",month:"long",day:"numeric",year:"numeric"})+(off===0?" (today)":"");
+$("cold").textContent=row[1]==="Full moon"?"The "+cold[d.getMonth()]:"";
+$("line").textContent=row[2];
+$("ill").textContent=Math.round(i.ill*100)+"%";
+$("age").textContent=i.age.toFixed(1);
+$("vis").textContent=i.ill<.03?"No":i.ill>.97?"All night":i.f<.5?"Evening":"Morning";
+$("nf").textContent=nextAt(.5,d);$("nn").textContent=nextAt(0,d);
+$("slide").value=off;
+let h="";
+for(let o=off-14;o<=off+15;o++){const x=at(o),j=info(x);h+=`<button data-o="${o}" ${o===off?'aria-current="true"':""} aria-label="${fmt(x,{month:"long",day:"numeric"})}">${mini(j.f,j.k)}<span>${x.getDate()}</span></button>`}
+const s=$("strip");s.innerHTML=h;const c=s.querySelector('[aria-current="true"]');s.scrollLeft=c.offsetLeft-s.clientWidth/2+c.offsetWidth/2;
+}
+$("slide").oninput=e=>{off=+e.target.value;render()};
+$("prev").onclick=()=>{off=Math.max(-90,off-1);render()};
+$("next").onclick=()=>{off=Math.min(90,off+1);render()};
+$("today").onclick=()=>{off=0;render()};
+$("strip").onclick=e=>{const b=e.target.closest("button");if(b){off=Math.max(-90,Math.min(90,+b.dataset.o));render()}};
+render();
+const cv=$("sky"),cx=cv.getContext("2d");let st=[];
+function size(){cv.width=innerWidth;cv.height=innerHeight;st=Array.from({length:Math.round(innerWidth*innerHeight/6500)},()=>({x:Math.random()*cv.width,y:Math.random()*cv.height,r:Math.random()*1.3+.3,p:Math.random()*6}))}
+function draw(t){cx.clearRect(0,0,cv.width,cv.height);const col=getComputedStyle(document.documentElement).getPropertyValue("--ink").trim();cx.fillStyle=col;const dark=matchMedia("(prefers-color-scheme: dark)").matches;for(const s of st){cx.globalAlpha=(dark?.25:.12)+(dark?.55:.2)*(.5+.5*Math.sin(t/900+s.p));cx.beginPath();cx.arc(s.x,s.y,s.r,0,6.3);cx.fill()}}
+size();addEventListener("resize",()=>{size();draw(0)});
+if(matchMedia("(prefers-reduced-motion: reduce)").matches)draw(0);else(function loop(t){draw(t);requestAnimationFrame(loop)})(0);
+</script>
+</body>
+</html>
